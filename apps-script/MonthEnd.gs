@@ -224,6 +224,7 @@ function annotateMissingSource_(line, date, key, label) {
       });
     } catch (error) { standing = { source: 'Source genuinely missing', admin: '' }; }
   }
+  if (receipt === 'Closed') return;
   if (receipt === 'Previously received but not retained') standing = { source: 'Previously received — original not retained', admin: standing.admin };
   else if (receipt === 'Received and archived but not imported') standing = { source: 'Received and archived but not imported', admin: standing.admin };
   else if (receipt === 'Imported but incomplete') standing = { source: 'Imported but incomplete', admin: standing.admin };
