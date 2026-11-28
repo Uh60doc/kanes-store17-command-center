@@ -1371,6 +1371,7 @@ function uploadPublicStatus_(status, message) {
   if (status === 'Failed') return /could not be read|import stopped|could not be opened|not an Excel|empty/i.test(text) ? 'PROCESSING ERROR' : 'HELD — ACTION REQUIRED';
   if (status === 'Needs Review') return /Saved\.|figures saved|salesperson line/i.test(text) && /Not on the roster|differ from the figures already recorded/i.test(text) ? 'IMPORTED — REVIEW REQUIRED' : 'HELD — ACTION REQUIRED';
   if (status === 'Missing') return 'NEVER RECEIVED';
+  if (status === 'Closed') return 'CLOSED';
   if (status === 'Covered' || status === 'Not expected') return status;
   return status ? 'HELD — ACTION REQUIRED' : '';
 }
@@ -1594,7 +1595,7 @@ function uploadEvidence_() {
     if (!sha || !String(row.drive_file_id || '')) return;
     archiveBySha[sha] = { id: String(row.drive_file_id), path: String(row.folder_path || ''), file: String(row.file_name || '') };
   });
-  return { facts: facts, ledger: ledger, cumulative: cumulative, attempts: attempts, uploads: uploads, archiveBySha: archiveBySha };
+  return { facts: facts, ledger: ledger, cumulative: cumulative, attempts: attempts, uploads: uploads, archiveBySha: archiveBySha, closed: closedDates_() };
 }
 
 /** A logged read whose original is gone. A logged dollar total is not a source of KPI rows. */
@@ -1608,6 +1609,7 @@ function uploadWasDiscarded_(last) {
 }
 
 function uploadReceipt_(onFile, status, last, archived) {
+  if (status === 'Closed') return 'Closed';
   if (status === 'Covered' || status === 'Not expected') return 'Fully imported and verified';
   if (status === 'Imported' || status === 'Incomplete' || (onFile && status !== 'Needs Review' && status !== 'Failed')) {
     if (last && /differ from the figures already recorded|Not on the roster/i.test(String(last.message || ''))) return 'Imported but incomplete';
@@ -1648,7 +1650,22 @@ function uploadCover_(evidence, date, key) {
   return best;
 }
 
+/** A closed day on CC_SellingDays needs none of the nine reports. */
+function closedDayChecklist_(date) {
+  var dayText = uploadDayText_(date);
+  var message = dayText + ' was closed. No reports were expected.';
+  return UPLOAD_REPORTS_.map(function (item) {
+    return {
+      key: item.key, label: item.label, format: item.format, use: item.use,
+      display: dayText + ' — ' + item.label + ' — ' + item.format,
+      status: 'Closed', statusLabel: 'CLOSED', receipt: 'Closed', states: 'CLOSED. NO REPORT EXPECTED.',
+      message: message, date: date, dateText: dayText, lastFile: '', lastAt: '',
+    };
+  });
+}
+
 function uploadChecklist_(evidence, date) {
+  if (evidence.closed && evidence.closed[date]) return closedDayChecklist_(date);
   var fact = evidence.facts[date] || {};
   var ledger = function (view, side) { return evidence.ledger[view + '|' + side + '|' + date] || null; };
   var asl = function (side) { return ledger('RUGS_STORE', side) || ledger('PILLOWS_STORE', side) || ledger('BASES_STORE', side) || ledger('FP_STORE', side); };
@@ -1784,17 +1801,19 @@ function uploads_(payload) {
   var i;
   for (i = 0; i < 10; i += 1) {
     var items = uploadChecklist_(evidence, cursor);
+    var closedDay = items.length > 0 && items.every(function (item) { return item.status === 'Closed'; });
     recent.push({
       date: cursor,
       dateText: uploadDayText_(cursor),
-      imported: items.filter(function (item) { return item.status === 'Imported'; }).length,
+      closed: closedDay,
+      imported: closedDay ? 0 : items.filter(function (item) { return item.status === 'Imported'; }).length,
       review: items.filter(function (item) { return item.status === 'Needs Review' || item.status === 'Failed'; }).length,
-      missing: items.filter(function (item) { return item.status === 'Missing' || item.status === 'Failed' || item.status === 'Needs Review' || item.status === 'Not retained' || item.status === 'Archived' || item.status === 'Incomplete' || item.status === 'Storage Failure'; }).map(function (item) { return item.label; }),
+      missing: closedDay ? [] : items.filter(function (item) { return item.status === 'Missing' || item.status === 'Failed' || item.status === 'Needs Review' || item.status === 'Not retained' || item.status === 'Archived' || item.status === 'Incomplete' || item.status === 'Storage Failure'; }).map(function (item) { return item.label; }),
     });
     cursor = shiftDate_(cursor, -1);
   }
   var complete = '';
-  recent.forEach(function (day) { if (!complete && day.imported === UPLOAD_REPORTS_.length) complete = day.date; });
+  recent.forEach(function (day) { if (!complete && !day.closed && day.imported === UPLOAD_REPORTS_.length) complete = day.date; });
   var successes = evidence.uploads.filter(function (row) { return row.status === 'Imported'; });
   var last = successes.length ? successes[successes.length - 1] : null;
   if (last) last = { at: last.at, date: last.date, file: last.file, report: last.report, via: 'upload' };

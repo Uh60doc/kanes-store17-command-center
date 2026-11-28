@@ -5199,7 +5199,9 @@
         : '';
       var canRetry = !uploadBusy && uploadFiles.some(function (file) { return uploadResults.some(function (result) { return result.status === 'Failed' && result.file === file.name; }); });
       var gapDays = (data.recent || []).filter(function (day) { return day.missing && day.missing.length; });
-      var completeDays = (data.recent || []).filter(function (day) { return !day.missing || !day.missing.length; });
+      var closedDays = (data.recent || []).filter(function (day) { return day.closed; });
+      var completeDays = (data.recent || []).filter(function (day) { return !day.closed && (!day.missing || !day.missing.length); });
+      var closedSelected = data.checklist.length && data.checklist.every(function (item) { return item.status === 'Closed'; });
       var gaps = gapDays.map(function (day) {
         var lines = day.missing.map(function (label) {
           return '<li><strong>' + esc(day.dateText || day.date) + '</strong> ' + esc(label) + '</li>';
@@ -5225,9 +5227,10 @@
         (results ? '<h3>This import</h3><ul class="upload-list">' + results + '</ul>' : '') +
         '</article>' +
         '<article class="card upload-card"><h2>Reports to run and upload</h2>' +
-        (missing.length ? '<p class="upload-count warn">' + missing.length + ' still needed for ' + esc(data.dateText) + '</p><ul class="upload-list">' + missing.map(function (item) { return '<li>' + uploadPill(item.status, item.receipt) + '<strong>' + esc(item.display || (data.dateText + ' — ' + item.label + ' — ' + item.format)) + '</strong><p class="sub">' + esc(item.message) + '</p></li>'; }).join('') + '</ul>' : '<p class="upload-count good">Nothing is missing for ' + esc(data.dateText) + '.</p>' + (gapDays.some(function (day) { return day.date !== data.date; }) ? '<p class="sub">' + gapDays.filter(function (day) { return day.date !== data.date; }).map(function (day) { return esc((day.dateText || day.date) + ' still needs ' + day.missing.join(' and ') + '.'); }).join(' ') + '</p>' : '')) +
+        (closedSelected ? '<p class="upload-count good">' + esc(data.dateText) + ' was closed. No reports were expected.</p>' : (missing.length ? '<p class="upload-count warn">' + missing.length + ' still needed for ' + esc(data.dateText) + '</p><ul class="upload-list">' + missing.map(function (item) { return '<li>' + uploadPill(item.status, item.receipt) + '<strong>' + esc(item.display || (data.dateText + ' — ' + item.label + ' — ' + item.format)) + '</strong><p class="sub">' + esc(item.message) + '</p></li>'; }).join('') + '</ul>' : '<p class="upload-count good">Nothing is missing for ' + esc(data.dateText) + '.</p>' + (gapDays.some(function (day) { return day.date !== data.date; }) ? '<p class="sub">' + gapDays.filter(function (day) { return day.date !== data.date; }).map(function (day) { return esc((day.dateText || day.date) + ' still needs ' + day.missing.join(' and ') + '.'); }).join(' ') + '</p>' : ''))) +
         data.checklist.filter(function (item) { return item.status === 'Not expected'; }).map(function (item) { return '<p class="sub">' + esc(item.message) + '</p>'; }).join('') +
         (gaps ? '<h3>By date</h3><ul class="upload-list">' + gaps + '</ul>' : '<p class="sub">None of the last 10 days is missing a report.</p>') +
+        (closedDays.length ? '<p class="sub">Closed: ' + esc(closedDays.map(function (day) { return day.dateText || day.date; }).join(', ')) + '. No reports were expected.</p>' : '') +
         (completeDays.length ? '<p class="sub">On file: ' + esc(completeDays.map(function (day) { return day.dateText || day.date; }).join(', ')) + '.</p>' : '') +
         '</article>' +
         '</div>';

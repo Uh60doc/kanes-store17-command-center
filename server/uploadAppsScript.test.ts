@@ -986,6 +986,22 @@ test('a cross-source difference is kept, and a discarded original is not called 
   assert.equal(ledger(tabs, 'DA_SALES_PERSON', '2026-10-29').some((row) => row[10] === 29888.92), true, 'the verified individual figure is still the first workbook');
 });
 
+test('a closed day is not listed as missing reports', () => {
+  const tabs = store();
+  tabs.CC_SellingDays = [['date', 'selling'], ['2026-11-26', 'closed']];
+  tabs.CC_Daily!.push(['2026-11-26', -46324, -53859, '']);
+  const { gs } = boot(tabs, '2026-11-28');
+  const page = plain(gs.uploads_({ date: '2026-11-26', session: manager }));
+  assert.equal(page.checklist.length, 9);
+  assert.ok(page.checklist.every((item: { status: string; message: string }) => item.status === 'Closed' && /was closed/.test(item.message)));
+  assert.equal(page.imported, 0);
+  const day = page.recent.find((item: { date: string }) => item.date === '2026-11-26');
+  assert.equal(day.closed, true);
+  assert.deepEqual(day.missing, []);
+  const open = plain(gs.uploads_({ date: '2026-10-14', session: manager }));
+  assert.equal(open.checklist.find((item: { key: string }) => item.key === 'snapWritten').status, 'Missing');
+});
+
 test('a store KPI dollar saved from the individual TOTAL keeps its amount and takes the ASL source when the figures match', () => {
   const { gs, send, tabs } = boot(store(), '2026-11-03');
   const key = 'DA_SALES_STORE|daily|2026-10-29|2026-10-29|2026-10-29|written|STORE';
